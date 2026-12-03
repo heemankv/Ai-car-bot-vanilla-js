@@ -150,10 +150,18 @@ body {
 .hud-v { color: var(--text); font-weight: 600; text-align: right; }
 
 /* ---------- Chart ---------- */
-#chartCanvas {
+.stage-footer {
   position: absolute;
-  left: 12px;
-  bottom: 12px;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  max-width: calc(100% - 24px);
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+#chartCanvas {
+  display: block;
   width: min(320px, 38vw);
   height: 110px;
   border-radius: var(--radius);
@@ -161,6 +169,18 @@ body {
   box-shadow: var(--shadow);
   backdrop-filter: blur(8px);
 }
+
+.attribution {
+  padding: 6px 9px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.attribution a { color: inherit; }
 
 /* ---------- Sidebar ---------- */
 #sidebar {
