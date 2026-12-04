@@ -8,7 +8,7 @@ const SIM_KEY_BRAIN_VERSION = "selfDrivingCar.brainVersion";
 const CURRENT_BRAIN_VERSION = 2;
 
 class Simulation {
-  constructor(road, options = {}, fixedBrain = null) {
+  constructor(road, { evaluation = false, ...options } = {}) {
     this.road = road;
     this.options = {
       population: 100,
@@ -27,7 +27,9 @@ class Simulation {
       ...options,
     };
 
-    this.fixedBrain = fixedBrain && NeuralNetwork.clone(fixedBrain);
+    this.isEvaluation = evaluation;
+    this.fixedBrain = null;
+    this.paused = false;
     this.trial = 0;
     this.bestRunDistance = 0;
     this.generation = 0;
@@ -47,10 +49,6 @@ class Simulation {
     this.startY = 600;
 
     this.reset();
-  }
-
-  get isEvaluation() {
-    return this.fixedBrain !== null;
   }
 
   #restoreTraining() {
@@ -201,7 +199,7 @@ class Simulation {
 
   // --- Step -----------------------------------------------------------------
   step() {
-    if (this.isEvaluation && this.bestCar.damaged) return;
+    if (this.isEvaluation && (!this.bestCar || this.bestCar.damaged)) return;
     // Update traffic (each traffic car sees the others so rear-enders are
     // detected and the loser can be culled instead of stacking visually).
     for (let i = 0; i < this.traffic.length; i++) {
@@ -376,11 +374,14 @@ class Simulation {
   }
 
   reset() {
-    if (this.isEvaluation) this.trial++;
-    this.#spawnPopulation();
-    this.#initialTraffic();
     this.particles = new ParticleSystem();
     this.crashedFlags = new WeakSet();
+    if (this.isEvaluation) {
+      if (!this.fixedBrain) return;
+      this.trial++;
+    }
+    this.#spawnPopulation();
+    this.#initialTraffic();
   }
 
   startTrials() {
@@ -394,7 +395,7 @@ class Simulation {
     return {
       trial: this.trial,
       bestRunDistance: this.bestRunDistance,
-      crashed: this.bestCar.damaged,
+      crashed: this.bestCar?.damaged ?? false,
       generation: this.generation,
       population: this.cars.length,
       alive,
