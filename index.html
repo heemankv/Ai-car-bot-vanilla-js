@@ -9,7 +9,7 @@
   <meta property="og:description" content="Neural-network self-driving cars trained via genetic algorithm. Pure vanilla JS." />
   <meta property="og:type" content="website" />
   <title>Self-Driving Car AI · Neural Network · Vanilla JS</title>
-  <link rel="stylesheet" href="main.css?v=4" />
+  <link rel="stylesheet" href="main.css?v=5" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233a86ff'/%3E%3Ctext x='50%25' y='58%25' font-size='44' text-anchor='middle' fill='white' font-family='system-ui'%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E" />
 </head>
 <body data-mode="train">
@@ -34,6 +34,10 @@
       <div class="hud-row"><span class="hud-k">Speed</span><span id="hud-speed" class="hud-v">0</span></div>
       <div class="hud-row" data-run-only><span class="hud-k">Best distance</span><span id="hud-best-run" class="hud-v">0</span></div>
       <div class="hud-row" data-train-only><span class="hud-k">Mut</span><span id="hud-mutation" class="hud-v">0.18</span></div>
+      <div id="run-model-control" data-run-only hidden>
+        <span id="run-model-name"></span>
+        <button id="btn-change-model" type="button">Change model</button>
+      </div>
     </section>
 
     <section id="run-empty" aria-labelledby="run-empty-title" data-run-only>
@@ -160,7 +164,7 @@
   <script src="particles.js?v=2"></script>
   <script src="chart.js?v=2"></script>
   <script src="simulation.js?v=4"></script>
-  <script src="ui.js?v=4"></script>
+  <script src="ui.js?v=5"></script>
   <script src="main.js?v=4"></script>
 </body>
 </html>

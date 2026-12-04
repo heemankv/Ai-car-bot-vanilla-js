@@ -44,7 +44,10 @@ class UI {
       btnExport: $("btn-export"),
       btnImport: $("btn-import"),
       btnImportRun: $("btn-import-run"),
+      btnChangeModel: $("btn-change-model"),
       runEmpty: $("run-empty"),
+      runModelControl: $("run-model-control"),
+      runModelName: $("run-model-name"),
       fileImport: $("file-import"),
       btnTheme: $("btn-theme"),
       btnManual: $("btn-manual"),
@@ -161,8 +164,9 @@ class UI {
       );
       this.toast("Exported brain JSON ⬆");
     });
-    e.btnImport?.addEventListener("click", () => e.fileImport?.click());
-    e.btnImportRun.addEventListener("click", () => e.fileImport.click());
+    for (const button of [e.btnImport, e.btnImportRun, e.btnChangeModel]) {
+      button.addEventListener("click", () => e.fileImport.click());
+    }
     e.fileImport?.addEventListener("change", async (ev) => {
       const file = ev.target.files?.[0];
       if (!file) return;
@@ -199,6 +203,7 @@ class UI {
     const waiting = sim.isEvaluation && !sim.fixedBrain;
     const e = this.els;
     e.runEmpty.hidden = !waiting;
+    e.runModelControl.hidden = !sim.isEvaluation || waiting;
     e.btnReset.disabled = waiting;
     e.btnPause.disabled = waiting;
     e.btnExport.disabled = waiting;
@@ -220,6 +225,8 @@ class UI {
       sim.loadBrain(await Storage.importBrainFromFile(file));
       if (sim.isEvaluation) {
         sim.paused = false;
+        this.els.runModelName.textContent = file.name;
+        this.els.runModelName.title = file.name;
       } else {
         this.app.chart.reset();
       }
