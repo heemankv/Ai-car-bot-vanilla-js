@@ -44,6 +44,7 @@ class UI {
       btnExport: $("btn-export"),
       btnImport: $("btn-import"),
       btnImportRun: $("btn-import-run"),
+      btnRestartTrial: $("btn-restart-trial"),
       btnChangeModel: $("btn-change-model"),
       runEmpty: $("run-empty"),
       runModelControl: $("run-model-control"),
@@ -147,6 +148,7 @@ class UI {
     });
     e.btnPause?.addEventListener("click", () => this.togglePause());
     e.btnReset?.addEventListener("click", () => this.#resetSimulation());
+    e.btnRestartTrial.addEventListener("click", () => this.#resetSimulation());
     e.btnSkip?.addEventListener("click", () => {
       // damage all cars to force generation advance
       for (const c of this.app.simulation.cars) c.damaged = true;
@@ -204,6 +206,7 @@ class UI {
     const e = this.els;
     e.runEmpty.hidden = !waiting;
     e.runModelControl.hidden = !sim.isEvaluation || waiting;
+    e.btnRestartTrial.hidden = !sim.isEvaluation || !sim.bestCar?.damaged;
     e.btnReset.disabled = waiting;
     e.btnPause.disabled = waiting;
     e.btnExport.disabled = waiting;
@@ -215,7 +218,12 @@ class UI {
     if (this.els.btnReset.disabled) return;
     const sim = this.app.simulation;
     sim.reset();
-    if (!sim.isEvaluation) this.app.chart.reset();
+    if (sim.isEvaluation) {
+      sim.paused = false;
+      this.#syncRunControls();
+    } else {
+      this.app.chart.reset();
+    }
     this.toast(sim.isEvaluation ? "New trial with fresh traffic" : "Simulation reset ↻");
   }
 
@@ -395,6 +403,7 @@ class UI {
       }
       if (this.els.hudRunStatus.textContent !== status) {
         this.els.hudRunStatus.textContent = status;
+        this.els.btnRestartTrial.hidden = !stats.crashed;
       }
       return;
     }
