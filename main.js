@@ -13,25 +13,19 @@
     rayLength: 180,
     maxSpeed: 5,
   });
+  const evaluation = new Simulation(road, { evaluation: true });
   const chart = new FitnessChart(chartCanvas);
 
   const app = {
     mode: "train",
-    evaluation: null,
     get simulation() {
-      return this.mode === "run" ? this.evaluation : training;
-    },
-    useTrainingModel() {
-      const brain = training.bestEverBrain || training.bestCar.brain;
-      this.evaluation = new Simulation(road, training.options, brain);
+      return this.mode === "run" ? evaluation : training;
     },
     selectMode(mode) {
-      if (mode === "run" && !this.evaluation) this.useTrainingModel();
       if (this.manualMode) this.toggleManualMode();
       this.mode = mode;
     },
     chart,
-    paused: false,
     speedMultiplier: 1,
     manualMode: false,
     manualCar: null,
@@ -119,7 +113,7 @@
       app._lastFpsTime = now;
     }
 
-    if (!app.paused) {
+    if (!simulation.paused) {
       // Speed multiplier: run N physics ticks per render
       for (let s = 0; s < app.speedMultiplier; s++) {
         if (app.manualMode && app.manualCar) {
@@ -146,7 +140,7 @@
 
     // Auto-advance generation when all cars dead
     if (
-      !app.paused &&
+      !simulation.paused &&
       !app.manualMode &&
       app.mode === "train" &&
       simulation.cars.length > 0 &&

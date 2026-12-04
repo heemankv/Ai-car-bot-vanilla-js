@@ -7,6 +7,7 @@ class UI {
     this.#bindFileDrop();
     this.#applyInitialTheme();
     this.#syncControlsFromOptions();
+    this.#syncRunControls();
   }
 
   #cacheEls() {
@@ -42,7 +43,8 @@ class UI {
       btnSkip: $("btn-skip"),
       btnExport: $("btn-export"),
       btnImport: $("btn-import"),
-      btnUseTraining: $("btn-use-training"),
+      btnImportRun: $("btn-import-run"),
+      runEmpty: $("run-empty"),
       fileImport: $("file-import"),
       btnTheme: $("btn-theme"),
       btnManual: $("btn-manual"),
@@ -84,11 +86,6 @@ class UI {
     const e = this.els;
     e.modeRun.addEventListener("click", () => this.#selectMode("run"));
     e.modeTrain.addEventListener("click", () => this.#selectMode("train"));
-    e.btnUseTraining.addEventListener("click", () => {
-      this.app.useTrainingModel();
-      this.#syncControlsFromOptions();
-      this.toast("Copied the best model from training");
-    });
     e.slPop?.addEventListener("input", () => {
       e.vPop.textContent = e.slPop.value;
     });
@@ -165,6 +162,7 @@ class UI {
       this.toast("Exported brain JSON ⬆");
     });
     e.btnImport?.addEventListener("click", () => e.fileImport?.click());
+    e.btnImportRun.addEventListener("click", () => e.fileImport.click());
     e.fileImport?.addEventListener("change", async (ev) => {
       const file = ev.target.files?.[0];
       if (!file) return;
@@ -193,9 +191,23 @@ class UI {
     this.els.btnReset.textContent = running ? "↻ New trial" : "↻ Reset";
     this.els.btnReset.title = running ? "Start a new trial (R)" : "Reset simulation (R)";
     this.#syncControlsFromOptions();
+    this.#syncRunControls();
+  }
+
+  #syncRunControls() {
+    const sim = this.app.simulation;
+    const waiting = sim.isEvaluation && !sim.fixedBrain;
+    const e = this.els;
+    e.runEmpty.hidden = !waiting;
+    e.btnReset.disabled = waiting;
+    e.btnPause.disabled = waiting;
+    e.btnExport.disabled = waiting;
+    e.btnPause.textContent = sim.paused ? "▶" : "⏸";
+    e.btnPause.setAttribute("aria-label", sim.paused ? "Play" : "Pause");
   }
 
   #resetSimulation() {
+    if (this.els.btnReset.disabled) return;
     const sim = this.app.simulation;
     sim.reset();
     if (!sim.isEvaluation) this.app.chart.reset();
@@ -206,7 +218,12 @@ class UI {
     const sim = this.app.simulation;
     try {
       sim.loadBrain(await Storage.importBrainFromFile(file));
-      if (!sim.isEvaluation) this.app.chart.reset();
+      if (sim.isEvaluation) {
+        sim.paused = false;
+      } else {
+        this.app.chart.reset();
+      }
+      this.#syncRunControls();
       this.toast(sim.isEvaluation ? "Model loaded for a fixed-weight trial" : "Brain imported for training");
     } catch (err) {
       this.toast("Import failed: " + err.message);
@@ -317,15 +334,11 @@ class UI {
   }
 
   togglePause() {
-    this.app.paused = !this.app.paused;
-    if (this.els.btnPause) {
-      this.els.btnPause.textContent = this.app.paused ? "▶" : "⏸";
-      this.els.btnPause.setAttribute(
-        "aria-label",
-        this.app.paused ? "Play" : "Pause"
-      );
-    }
-    this.toast(this.app.paused ? "Paused ⏸" : "Resumed ▶");
+    if (this.els.btnPause.disabled) return;
+    const sim = this.app.simulation;
+    sim.paused = !sim.paused;
+    this.#syncRunControls();
+    this.toast(sim.paused ? "Paused ⏸" : "Resumed ▶");
   }
 
   toggleFullscreen() {
@@ -367,9 +380,12 @@ class UI {
     if (this.els.hudSpeed)
       this.els.hudSpeed.textContent = stats.speed.toFixed(1);
     if (this.app.mode === "run") {
-      this.els.hudTrial.textContent = stats.trial;
+      this.els.hudTrial.textContent = stats.trial || "—";
       this.els.hudBestRun.textContent = formatNumber(stats.bestRunDistance);
-      const status = stats.crashed ? "Crashed" : this.app.paused ? "Paused" : "Running";
+      let status = "Waiting for model";
+      if (stats.trial) {
+        status = stats.crashed ? "Crashed" : this.app.simulation.paused ? "Paused" : "Running";
+      }
       if (this.els.hudRunStatus.textContent !== status) {
         this.els.hudRunStatus.textContent = status;
       }
