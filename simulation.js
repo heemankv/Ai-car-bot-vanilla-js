@@ -29,6 +29,7 @@ class Simulation {
 
     this.isEvaluation = evaluation;
     this.fixedBrain = null;
+    this.lanePilot = null;
     this.paused = false;
     this.trial = 0;
     this.bestRunDistance = 0;
@@ -85,7 +86,10 @@ class Simulation {
     this.cars = nextCars;
     this.bestCar = nextCars[0];
     if (this.isEvaluation) {
-      this.bestCar.brain = NeuralNetwork.clone(this.fixedBrain);
+      const usesPolicy = this.fixedBrain.format === LANE_POLICY_FORMAT;
+      this.lanePilot = usesPolicy ? new LanePilot(this.road, this.fixedBrain.policy, this.options.rayLength) : null;
+      this.bestCar.brain = usesPolicy ? null : NeuralNetwork.clone(this.fixedBrain);
+      this.bestCar.useBrain = !usesPolicy;
     } else {
       this.#applyBestBrainToPopulation();
     }
@@ -200,6 +204,7 @@ class Simulation {
   // --- Step -----------------------------------------------------------------
   step() {
     if (this.isEvaluation && (!this.bestCar || this.bestCar.damaged)) return;
+    this.lanePilot?.drive(this.bestCar, this.traffic);
     // Update traffic (each traffic car sees the others so rear-enders are
     // detected and the loser can be culled instead of stacking visually).
     for (let i = 0; i < this.traffic.length; i++) {
@@ -335,6 +340,18 @@ class Simulation {
   }
 
   loadBrain(brainData) {
+    const rayLength = brainData.sensor?.rayLength ?? this.options.rayLength;
+    if (!Number.isInteger(rayLength) || rayLength < 80 || rayLength > 320 || rayLength % 10 !== 0) {
+      throw new Error("Model ray length must be between 80 and 320 in steps of 10.");
+    }
+    if (brainData.format === LANE_POLICY_FORMAT) {
+      if (!this.isEvaluation) throw new Error("Load a lane policy in Run model.");
+      LanePilot.validate(brainData.policy);
+      this.setOptions({ rayCount: 5, rayLength });
+      this.fixedBrain = NeuralNetwork.clone(brainData);
+      this.startTrials();
+      return;
+    }
     const levels = brainData.levels;
     const brainInputs = levels[0]?.inputs?.length;
     let inputCount = brainInputs;
@@ -355,7 +372,7 @@ class Simulation {
       if (!Number.isInteger(brainInputs) || brainInputs < 3 || brainInputs > 13 || brainInputs % 2 === 0) {
         throw new Error("Choose a model with 3, 5, 7, 9, 11, or 13 sensor inputs.");
       }
-      this.options.rayCount = brainInputs;
+      this.setOptions({ rayCount: brainInputs, rayLength });
       this.fixedBrain = NeuralNetwork.clone(brainData);
       this.startTrials();
       return;
@@ -367,6 +384,7 @@ class Simulation {
           `Match the slider to the brain (or change rays to ${brainInputs}) before importing.`
       );
     }
+    this.setOptions({ rayLength });
     this.bestEverBrain = brainData;
     Storage.set(SIM_KEY_BRAIN, brainData);
     Storage.set(SIM_KEY_BRAIN_VERSION, CURRENT_BRAIN_VERSION);

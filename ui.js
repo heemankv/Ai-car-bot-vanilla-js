@@ -49,6 +49,7 @@ class UI {
       runEmpty: $("run-empty"),
       runModelControl: $("run-model-control"),
       runModelName: $("run-model-name"),
+      networkCanvas: $("networkCanvas"),
       fileImport: $("file-import"),
       btnTheme: $("btn-theme"),
       btnManual: $("btn-manual"),
@@ -156,12 +157,13 @@ class UI {
     });
     e.btnExport?.addEventListener("click", () => {
       const sim = this.app.simulation;
-      if (!sim.bestCar?.brain) {
+      const brain = sim.fixedBrain || sim.bestCar?.brain;
+      if (!brain) {
         this.toast("No brain to export");
         return;
       }
       Storage.exportBrain(
-        sim.fixedBrain || sim.bestCar.brain,
+        { ...brain, sensor: { ...brain.sensor, rayLength: sim.options.rayLength } },
         sim.isEvaluation ? "run-model.json" : `brain-gen${sim.generation}.json`
       );
       this.toast("Exported brain JSON ⬆");
@@ -205,6 +207,7 @@ class UI {
     const waiting = sim.isEvaluation && !sim.fixedBrain;
     const e = this.els;
     e.runEmpty.hidden = !waiting;
+    e.networkCanvas.hidden = Boolean(sim.lanePilot);
     e.runModelControl.hidden = !sim.isEvaluation || waiting;
     e.btnRestartTrial.hidden = !sim.isEvaluation || !sim.bestCar?.damaged;
     e.btnReset.disabled = waiting;
@@ -238,6 +241,7 @@ class UI {
       } else {
         this.app.chart.reset();
       }
+      this.#syncControlsFromOptions();
       this.#syncRunControls();
       this.toast(sim.isEvaluation ? "Model loaded for a fixed-weight trial" : "Brain imported for training");
     } catch (err) {

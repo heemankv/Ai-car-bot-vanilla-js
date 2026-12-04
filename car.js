@@ -80,6 +80,7 @@ class Car {
 
     if (this.sensor) {
       this.sensor.update(roadBorders, traffic);
+      if (!this.brain) return;
       const offsets = this.sensor.readings.map((e) =>
         e == null ? 0 : 1 - e.offset
       );
