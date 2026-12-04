@@ -206,7 +206,8 @@ body[data-mode="run"] [data-train-only] {
   text-overflow: ellipsis;
 }
 
-#btn-change-model { width: 100%; }
+#run-model-control button { width: 100%; }
+#btn-restart-trial { margin-bottom: 6px; border-color: var(--accent); }
 
 /* ---------- Chart ---------- */
 .stage-footer {
