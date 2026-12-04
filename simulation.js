@@ -8,7 +8,7 @@ const SIM_KEY_BRAIN_VERSION = "selfDrivingCar.brainVersion";
 const CURRENT_BRAIN_VERSION = 2;
 
 class Simulation {
-  constructor(road, options = {}) {
+  constructor(road, options = {}, fixedBrain = null) {
     this.road = road;
     this.options = {
       population: 100,
@@ -27,20 +27,13 @@ class Simulation {
       ...options,
     };
 
-    // Auto-discard brains saved under an older activation/architecture so we
-    // don't load a brain that no longer responds (e.g. tanh-era brains under
-    // the current step-activated network).
-    const savedVersion = Storage.get(SIM_KEY_BRAIN_VERSION, 0) || 0;
-    if (savedVersion !== CURRENT_BRAIN_VERSION) {
-      Storage.remove(SIM_KEY_BRAIN);
-      Storage.remove(SIM_KEY_BEST_FITNESS);
-      Storage.remove(SIM_KEY_GENERATION);
-      Storage.set(SIM_KEY_BRAIN_VERSION, CURRENT_BRAIN_VERSION);
-    }
-
-    this.generation = Storage.get(SIM_KEY_GENERATION, 0) || 0;
-    this.allTimeBestFitness = Storage.get(SIM_KEY_BEST_FITNESS, 0) || 0;
-    this.bestEverBrain = Storage.get(SIM_KEY_BRAIN, null);
+    this.fixedBrain = fixedBrain && NeuralNetwork.clone(fixedBrain);
+    this.trial = 0;
+    this.bestRunDistance = 0;
+    this.generation = 0;
+    this.allTimeBestFitness = 0;
+    this.bestEverBrain = null;
+    if (!this.isEvaluation) this.#restoreTraining();
     this._zeroFitnessGens = 0;
     this.bestFitnessThisGen = 0;
     this.avgFitnessThisGen = 0;
@@ -50,13 +43,27 @@ class Simulation {
     this.cars = [];
     this.bestCar = null;
     this.traffic = [];
-    this.particles = new ParticleSystem();
-    this.crashedFlags = new WeakSet();
     this._trafficFrontierY = 0; // furthest-ahead y where traffic exists
     this.startY = 600;
 
-    this.#spawnPopulation();
-    this.#initialTraffic();
+    this.reset();
+  }
+
+  get isEvaluation() {
+    return this.fixedBrain !== null;
+  }
+
+  #restoreTraining() {
+    // Older saved models use an incompatible activation or architecture.
+    if (Storage.get(SIM_KEY_BRAIN_VERSION, 0) !== CURRENT_BRAIN_VERSION) {
+      Storage.remove(SIM_KEY_BRAIN);
+      Storage.remove(SIM_KEY_BEST_FITNESS);
+      Storage.remove(SIM_KEY_GENERATION);
+      Storage.set(SIM_KEY_BRAIN_VERSION, CURRENT_BRAIN_VERSION);
+    }
+    this.generation = Storage.get(SIM_KEY_GENERATION, 0) || 0;
+    this.allTimeBestFitness = Storage.get(SIM_KEY_BEST_FITNESS, 0) || 0;
+    this.bestEverBrain = Storage.get(SIM_KEY_BRAIN, null);
   }
 
   setOptions(partial) {
@@ -72,13 +79,18 @@ class Simulation {
 
   #spawnPopulation() {
     const nextCars = [];
-    for (let i = 0; i < this.options.population; i++) {
+    const population = this.isEvaluation ? 1 : this.options.population;
+    for (let i = 0; i < population; i++) {
       const car = this.#buildAICar(this.road.getLaneCenter(1), this.startY);
       nextCars.push(car);
     }
     this.cars = nextCars;
     this.bestCar = nextCars[0];
-    this.#applyBestBrainToPopulation();
+    if (this.isEvaluation) {
+      this.bestCar.brain = NeuralNetwork.clone(this.fixedBrain);
+    } else {
+      this.#applyBestBrainToPopulation();
+    }
   }
 
   #applyBestBrainToPopulation() {
@@ -189,6 +201,7 @@ class Simulation {
 
   // --- Step -----------------------------------------------------------------
   step() {
+    if (this.isEvaluation && this.bestCar.damaged) return;
     // Update traffic (each traffic car sees the others so rear-enders are
     // detected and the loser can be culled instead of stacking visually).
     for (let i = 0; i < this.traffic.length; i++) {
@@ -223,6 +236,9 @@ class Simulation {
       if (c.fitness > best.fitness) best = c;
     }
     this.bestCar = best;
+    if (this.isEvaluation) {
+      this.bestRunDistance = Math.max(this.bestRunDistance, best.distanceTraveled);
+    }
 
     this.particles.update();
     this.#maybeSpawnTraffic();
@@ -233,6 +249,7 @@ class Simulation {
   }
 
   nextGeneration() {
+    if (this.isEvaluation) return;
     let best = this.cars[0];
     let sum = 0;
     for (const c of this.cars) {
@@ -301,12 +318,14 @@ class Simulation {
 
   // --- API ------------------------------------------------------------------
   saveBestBrain() {
+    if (this.isEvaluation) return false;
     const brain = this.bestEverBrain || this.bestCar?.brain;
     if (!brain) return false;
     return Storage.set(SIM_KEY_BRAIN, brain);
   }
 
   discardBestBrain() {
+    if (this.isEvaluation) return;
     Storage.remove(SIM_KEY_BRAIN);
     Storage.remove(SIM_KEY_BEST_FITNESS);
     Storage.remove(SIM_KEY_GENERATION);
@@ -318,12 +337,32 @@ class Simulation {
   }
 
   loadBrain(brainData) {
-    // Validate architecture matches current ray count, else the network would
-    // emit NaN/0 outputs and every car would drive straight into walls.
+    const levels = brainData.levels;
+    const brainInputs = levels[0]?.inputs?.length;
+    let inputCount = brainInputs;
+    for (const level of levels) {
+      const outputCount = level?.outputs?.length;
+      if (!Array.isArray(level?.inputs) || level.inputs.length !== inputCount ||
+          !Array.isArray(level.outputs) || !outputCount ||
+          !Array.isArray(level.biases) || level.biases.length !== outputCount ||
+          !level.biases.every(Number.isFinite) || !Array.isArray(level.weights) ||
+          level.weights.length !== inputCount || level.weights.some(row =>
+            !Array.isArray(row) || row.length !== outputCount || !row.every(Number.isFinite))) {
+        throw new Error("Invalid neural network weights or layer sizes.");
+      }
+      inputCount = outputCount;
+    }
+    if (inputCount !== 4) throw new Error("The model must have four driving outputs.");
+    if (this.isEvaluation) {
+      if (!Number.isInteger(brainInputs) || brainInputs < 3 || brainInputs > 13 || brainInputs % 2 === 0) {
+        throw new Error("Choose a model with 3, 5, 7, 9, 11, or 13 sensor inputs.");
+      }
+      this.options.rayCount = brainInputs;
+      this.fixedBrain = NeuralNetwork.clone(brainData);
+      this.startTrials();
+      return;
+    }
     const requiredInputs = this.options.rayCount;
-    const firstLevel = brainData?.levels?.[0];
-    const brainInputs =
-      firstLevel?.weights?.length ?? firstLevel?.inputs?.length;
     if (brainInputs !== requiredInputs) {
       throw new Error(
         `Brain has ${brainInputs} inputs, but the current sensor uses ${requiredInputs} rays. ` +
@@ -337,15 +376,25 @@ class Simulation {
   }
 
   reset() {
+    if (this.isEvaluation) this.trial++;
     this.#spawnPopulation();
     this.#initialTraffic();
     this.particles = new ParticleSystem();
     this.crashedFlags = new WeakSet();
   }
 
+  startTrials() {
+    this.trial = 0;
+    this.bestRunDistance = 0;
+    this.reset();
+  }
+
   getStats() {
     const alive = this.cars.filter((c) => !c.damaged).length;
     return {
+      trial: this.trial,
+      bestRunDistance: this.bestRunDistance,
+      crashed: this.bestCar.damaged,
       generation: this.generation,
       population: this.cars.length,
       alive,
