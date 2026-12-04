@@ -20,6 +20,11 @@ class UI {
       hudDistance: $("hud-distance"),
       hudSpeed: $("hud-speed"),
       hudMutation: $("hud-mutation"),
+      hudTrial: $("hud-trial"),
+      hudRunStatus: $("hud-run-status"),
+      hudBestRun: $("hud-best-run"),
+      modeRun: $("mode-run"),
+      modeTrain: $("mode-train"),
       slPop: $("sl-population"),
       slMut: $("sl-mutation"),
       slRays: $("sl-rays"),
@@ -37,6 +42,7 @@ class UI {
       btnSkip: $("btn-skip"),
       btnExport: $("btn-export"),
       btnImport: $("btn-import"),
+      btnUseTraining: $("btn-use-training"),
       fileImport: $("file-import"),
       btnTheme: $("btn-theme"),
       btnManual: $("btn-manual"),
@@ -76,6 +82,13 @@ class UI {
 
   #bindControls() {
     const e = this.els;
+    e.modeRun.addEventListener("click", () => this.#selectMode("run"));
+    e.modeTrain.addEventListener("click", () => this.#selectMode("train"));
+    e.btnUseTraining.addEventListener("click", () => {
+      this.app.useTrainingModel();
+      this.#syncControlsFromOptions();
+      this.toast("Copied the best model from training");
+    });
     e.slPop?.addEventListener("input", () => {
       e.vPop.textContent = e.slPop.value;
     });
@@ -103,11 +116,18 @@ class UI {
     e.slRayLen?.addEventListener("input", () => {
       const v = parseInt(e.slRayLen.value);
       e.vRayLen.textContent = v;
+      if (this.app.simulation.isEvaluation) return;
       this.app.simulation.setOptions({ rayLength: v });
       // apply live to existing sensors
       for (const c of this.app.simulation.cars) {
         if (c.sensor) c.sensor.rayLength = v;
       }
+    });
+    e.slRayLen?.addEventListener("change", () => {
+      const sim = this.app.simulation;
+      if (!sim.isEvaluation) return;
+      sim.setOptions({ rayLength: Number(e.slRayLen.value) });
+      sim.startTrials();
     });
     e.slSpeed?.addEventListener("input", () => {
       const v = parseInt(e.slSpeed.value);
@@ -126,11 +146,7 @@ class UI {
       this.toast("Brain discarded 🗑");
     });
     e.btnPause?.addEventListener("click", () => this.togglePause());
-    e.btnReset?.addEventListener("click", () => {
-      this.app.simulation.reset();
-      this.app.chart.reset();
-      this.toast("Simulation reset ↻");
-    });
+    e.btnReset?.addEventListener("click", () => this.#resetSimulation());
     e.btnSkip?.addEventListener("click", () => {
       // damage all cars to force generation advance
       for (const c of this.app.simulation.cars) c.damaged = true;
@@ -143,8 +159,8 @@ class UI {
         return;
       }
       Storage.exportBrain(
-        sim.bestCar.brain,
-        `brain-gen${sim.generation}.json`
+        sim.fixedBrain || sim.bestCar.brain,
+        sim.isEvaluation ? "run-model.json" : `brain-gen${sim.generation}.json`
       );
       this.toast("Exported brain JSON ⬆");
     });
@@ -152,14 +168,7 @@ class UI {
     e.fileImport?.addEventListener("change", async (ev) => {
       const file = ev.target.files?.[0];
       if (!file) return;
-      try {
-        const data = await Storage.importBrainFromFile(file);
-        this.app.simulation.loadBrain(data);
-        this.app.chart.reset();
-        this.toast("Brain imported ⬇");
-      } catch (err) {
-        this.toast("Import failed: " + err.message);
-      }
+      await this.#importBrain(file);
       ev.target.value = "";
     });
     e.btnTheme?.addEventListener("click", () => this.toggleTheme());
@@ -172,6 +181,36 @@ class UI {
     e.sidebarToggle?.addEventListener("click", () => {
       e.sidebar?.classList.toggle("collapsed");
     });
+  }
+
+  #selectMode(mode) {
+    if (mode === this.app.mode) return;
+    this.app.selectMode(mode);
+    const running = mode === "run";
+    document.body.dataset.mode = mode;
+    this.els.modeRun.setAttribute("aria-pressed", running);
+    this.els.modeTrain.setAttribute("aria-pressed", !running);
+    this.els.btnReset.textContent = running ? "↻ New trial" : "↻ Reset";
+    this.els.btnReset.title = running ? "Start a new trial (R)" : "Reset simulation (R)";
+    this.#syncControlsFromOptions();
+  }
+
+  #resetSimulation() {
+    const sim = this.app.simulation;
+    sim.reset();
+    if (!sim.isEvaluation) this.app.chart.reset();
+    this.toast(sim.isEvaluation ? "New trial with fresh traffic" : "Simulation reset ↻");
+  }
+
+  async #importBrain(file) {
+    const sim = this.app.simulation;
+    try {
+      sim.loadBrain(await Storage.importBrainFromFile(file));
+      if (!sim.isEvaluation) this.app.chart.reset();
+      this.toast(sim.isEvaluation ? "Model loaded for a fixed-weight trial" : "Brain imported for training");
+    } catch (err) {
+      this.toast("Import failed: " + err.message);
+    }
   }
 
   #bindHotkeys() {
@@ -190,21 +229,19 @@ class UI {
           break;
         case "r":
         case "R":
-          this.app.simulation.reset();
-          this.app.chart.reset();
-          this.toast("Reset ↻");
+          this.#resetSimulation();
           break;
         case "s":
         case "S":
           // S key conflict with manual driving — only save when AI mode
-          if (!this.app.manualMode) {
+          if (this.app.mode === "train" && !this.app.manualMode) {
             const ok = this.app.simulation.saveBestBrain();
             this.toast(ok ? "Saved 💾" : "Save failed");
           }
           break;
         case "d":
         case "D":
-          if (!this.app.manualMode) {
+          if (this.app.mode === "train" && !this.app.manualMode) {
             this.app.simulation.discardBestBrain();
             this.app.simulation.reset();
             this.app.chart.reset();
@@ -230,7 +267,7 @@ class UI {
           break;
         case "m":
         case "M":
-          this.app.toggleManualMode();
+          if (this.app.mode === "train") this.app.toggleManualMode();
           break;
         case "t":
         case "T":
@@ -258,14 +295,7 @@ class UI {
       drop.classList.remove("dropping");
       const file = e.dataTransfer?.files?.[0];
       if (!file) return;
-      try {
-        const data = await Storage.importBrainFromFile(file);
-        this.app.simulation.loadBrain(data);
-        this.app.chart.reset();
-        this.toast("Brain imported via drop ⬇");
-      } catch (err) {
-        this.toast("Import failed: " + err.message);
-      }
+      await this.#importBrain(file);
     });
   }
 
@@ -332,6 +362,19 @@ class UI {
 
   updateHUD(stats, fps) {
     if (this.els.hudFps) this.els.hudFps.textContent = fps.toFixed(0);
+    if (this.els.hudDistance)
+      this.els.hudDistance.textContent = formatNumber(stats.distance);
+    if (this.els.hudSpeed)
+      this.els.hudSpeed.textContent = stats.speed.toFixed(1);
+    if (this.app.mode === "run") {
+      this.els.hudTrial.textContent = stats.trial;
+      this.els.hudBestRun.textContent = formatNumber(stats.bestRunDistance);
+      const status = stats.crashed ? "Crashed" : this.app.paused ? "Paused" : "Running";
+      if (this.els.hudRunStatus.textContent !== status) {
+        this.els.hudRunStatus.textContent = status;
+      }
+      return;
+    }
     if (this.els.hudGen) this.els.hudGen.textContent = stats.generation;
     if (this.els.hudAlive)
       this.els.hudAlive.textContent = `${stats.alive}/${stats.population}`;
@@ -339,10 +382,6 @@ class UI {
       this.els.hudBest.textContent = formatNumber(stats.bestFitness);
     if (this.els.hudAllTime)
       this.els.hudAllTime.textContent = formatNumber(stats.allTimeBest);
-    if (this.els.hudDistance)
-      this.els.hudDistance.textContent = formatNumber(stats.distance);
-    if (this.els.hudSpeed)
-      this.els.hudSpeed.textContent = stats.speed.toFixed(1);
     if (this.els.hudMutation)
       this.els.hudMutation.textContent = stats.mutation.toFixed(2);
   }

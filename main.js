@@ -6,7 +6,7 @@
   const networkCtx = networkCanvas.getContext("2d");
 
   const road = new Road(0, 220, 3); // x=0 — we'll translate to canvas center on draw
-  const simulation = new Simulation(road, {
+  const training = new Simulation(road, {
     population: 100,
     mutationAmount: 0.18,
     rayCount: 5,
@@ -16,7 +16,20 @@
   const chart = new FitnessChart(chartCanvas);
 
   const app = {
-    simulation,
+    mode: "train",
+    evaluation: null,
+    get simulation() {
+      return this.mode === "run" ? this.evaluation : training;
+    },
+    useTrainingModel() {
+      const brain = training.bestEverBrain || training.bestCar.brain;
+      this.evaluation = new Simulation(road, training.options, brain);
+    },
+    selectMode(mode) {
+      if (mode === "run" && !this.evaluation) this.useTrainingModel();
+      if (this.manualMode) this.toggleManualMode();
+      this.mode = mode;
+    },
     chart,
     paused: false,
     speedMultiplier: 1,
@@ -27,6 +40,7 @@
     _frames: 0,
     _lastFpsTime: performance.now(),
     spawnManualCar(showToast = true) {
+      const simulation = this.simulation;
       const spawnY = simulation.bestCar?.y ?? simulation.startY;
       // Force-clear ALL traffic across ALL lanes within ±200px of spawn so the
       // car can never spawn into an obstacle.
@@ -95,6 +109,7 @@
 
   // ---------- Animation loop ----------
   function animate(time) {
+    const simulation = app.simulation;
     // FPS counter
     app._frames++;
     const now = performance.now();
@@ -133,6 +148,7 @@
     if (
       !app.paused &&
       !app.manualMode &&
+      app.mode === "train" &&
       simulation.cars.length > 0 &&
       simulation.isBatchDone()
     ) {
@@ -217,7 +233,7 @@
     }
 
     // ---------- Chart ----------
-    chart.draw();
+    if (app.mode === "train") chart.draw();
 
     // ---------- HUD ----------
     ui.updateHUD(simulation.getStats(), app.fps);
