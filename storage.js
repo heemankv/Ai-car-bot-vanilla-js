@@ -59,8 +59,8 @@ const Storage = {
       reader.onload = () => {
         try {
           const data = JSON.parse(reader.result);
-          if (!data.levels || !Array.isArray(data.levels)) {
-            reject(new Error("Invalid brain file: missing levels"));
+          if (!Array.isArray(data?.levels) && data?.format !== LANE_POLICY_FORMAT) {
+            reject(new Error("Choose a neural-network or lane policy model file."));
             return;
           }
           resolve(data);
