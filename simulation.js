@@ -86,9 +86,13 @@ class Simulation {
     this.cars = nextCars;
     this.bestCar = nextCars[0];
     if (this.isEvaluation) {
-      const usesPolicy = this.fixedBrain.format === LANE_POLICY_FORMAT;
-      this.lanePilot = usesPolicy ? new LanePilot(this.road, this.fixedBrain.policy, this.options.rayLength) : null;
-      this.bestCar.brain = usesPolicy ? null : NeuralNetwork.clone(this.fixedBrain);
+      const brain = NeuralNetwork.clone(this.fixedBrain);
+      const usesLaneNetwork = brain.format === LANE_NEURAL_FORMAT;
+      const usesPolicy = usesLaneNetwork || brain.format === LANE_POLICY_FORMAT;
+      this.lanePilot = usesPolicy
+        ? new LanePilot(this.road, brain.policy, this.options.rayLength, usesLaneNetwork ? brain : null)
+        : null;
+      this.bestCar.brain = usesPolicy ? null : brain;
       this.bestCar.useBrain = !usesPolicy;
     } else {
       this.#applyBestBrainToPopulation();
@@ -344,15 +348,22 @@ class Simulation {
     if (!Number.isInteger(rayLength) || rayLength < 80 || rayLength > 320 || rayLength % 10 !== 0) {
       throw new Error("Model ray length must be between 80 and 320 in steps of 10.");
     }
-    if (brainData.format === LANE_POLICY_FORMAT) {
+    const usesLaneNetwork = brainData.format === LANE_NEURAL_FORMAT;
+    const usesLanePolicy = brainData.format === LANE_POLICY_FORMAT;
+    if (usesLanePolicy || usesLaneNetwork) {
       if (!this.isEvaluation) throw new Error("Load a lane policy in Run model.");
       LanePilot.validate(brainData.policy);
+    }
+    if (usesLanePolicy) {
       this.setOptions({ rayCount: 5, rayLength });
       this.fixedBrain = NeuralNetwork.clone(brainData);
       this.startTrials();
       return;
     }
     const levels = brainData.levels;
+    if (!Array.isArray(levels) || !levels.length) {
+      throw new Error("The model must have at least one neural network layer.");
+    }
     const brainInputs = levels[0]?.inputs?.length;
     let inputCount = brainInputs;
     for (const level of levels) {
@@ -369,10 +380,13 @@ class Simulation {
     }
     if (inputCount !== 4) throw new Error("The model must have four driving outputs.");
     if (this.isEvaluation) {
-      if (!Number.isInteger(brainInputs) || brainInputs < 3 || brainInputs > 13 || brainInputs % 2 === 0) {
+      if (usesLaneNetwork && brainInputs !== 4) {
+        throw new Error("A lane network needs four inputs for lane offset, heading, target speed, and current speed.");
+      }
+      if (!usesLaneNetwork && (!Number.isInteger(brainInputs) || brainInputs < 3 || brainInputs > 13 || brainInputs % 2 === 0)) {
         throw new Error("Choose a model with 3, 5, 7, 9, 11, or 13 sensor inputs.");
       }
-      this.setOptions({ rayCount: brainInputs, rayLength });
+      this.setOptions({ rayCount: usesLaneNetwork ? 5 : brainInputs, rayLength });
       this.fixedBrain = NeuralNetwork.clone(brainData);
       this.startTrials();
       return;
