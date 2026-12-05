@@ -17,7 +17,7 @@
   const chart = new FitnessChart(chartCanvas);
 
   const app = {
-    mode: "train",
+    mode: document.body.dataset.mode,
     get simulation() {
       return this.mode === "run" ? evaluation : training;
     },
