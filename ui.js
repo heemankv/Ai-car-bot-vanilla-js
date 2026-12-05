@@ -207,7 +207,7 @@ class UI {
     const waiting = sim.isEvaluation && !sim.fixedBrain;
     const e = this.els;
     e.runEmpty.hidden = !waiting;
-    e.networkCanvas.hidden = Boolean(sim.lanePilot);
+    e.networkCanvas.hidden = Boolean(sim.lanePilot && !sim.lanePilot.brain);
     e.runModelControl.hidden = !sim.isEvaluation || waiting;
     e.btnRestartTrial.hidden = !sim.isEvaluation || !sim.bestCar?.damaged;
     e.btnReset.disabled = waiting;

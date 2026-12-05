@@ -1,11 +1,13 @@
 const LANE_POLICY_FORMAT = "lane-policy-v1";
+const LANE_NEURAL_FORMAT = "lane-neural-v1";
 
 class LanePilot {
-  constructor(road, policy, range) {
+  constructor(road, policy, range, brain = null) {
     this.centers = Array.from({ length: road.laneCount }, (_, lane) => road.getLaneCenter(lane));
     this.dividers = this.centers.slice(1).map((center, index) => (this.centers[index] + center) / 2);
     this.policy = policy;
     this.range = range;
+    this.brain = brain;
     this.lane = 1;
     this.targetLane = 1;
     this.targetSpeed = 4.95;
@@ -31,11 +33,27 @@ class LanePilot {
       this.framesUntilReview = this.policy.review;
       this.#plan(car, traffic);
     }
-    const turn = this.#steer(car.x, car.angle, this.centers[this.targetLane]);
+    const center = this.centers[this.targetLane];
+    if (this.brain) {
+      const [up, left, right, down] = this.#predict(car.x, car.angle, center, car.speed, this.targetSpeed);
+      car.controls.up = up === 1;
+      car.controls.left = left === 1;
+      car.controls.right = right === 1;
+      car.controls.down = down === 1;
+      return;
+    }
+    const turn = this.#steer(car.x, car.angle, center);
     car.controls.left = turn === 1;
     car.controls.right = turn === -1;
     car.controls.up = car.speed < this.targetSpeed - 0.065;
     car.controls.down = car.speed > this.targetSpeed + 0.22;
+  }
+
+  #predict(x, angle, center, speed, targetSpeed) {
+    return NeuralNetwork.feedForward(
+      [(x - center) * 0.024, angle, targetSpeed / 5, speed / 5],
+      this.brain
+    );
   }
 
   #steer(x, angle, target) {
@@ -100,8 +118,14 @@ class LanePilot {
     let crossingFrames = 0;
     let longestCrossing = 0;
     for (let tick = 0; tick < horizon; tick++) {
-      speed = this.#speedAfterStep(speed, cruise, car);
-      if (speed) angle += this.#steer(x, angle, target) * 0.03;
+      if (this.brain) {
+        const [up, left, right, down] = this.#predict(x, angle, target, speed, cruise);
+        speed = Math.max(0, Math.min(car.maxSpeed, speed + (up - down) * car.acceleration) - car.friction);
+        if (speed) angle += (left - right) * 0.03;
+      } else {
+        speed = this.#speedAfterStep(speed, cruise, car);
+        if (speed) angle += this.#steer(x, angle, target) * 0.03;
+      }
       const sin = Math.sin(angle);
       const cos = Math.cos(angle);
       x -= sin * speed;

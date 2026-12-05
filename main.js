@@ -220,7 +220,7 @@
     networkCtx.clearRect(0, 0, netW, netH);
     const visualizedBrain = app.manualMode
       ? app.manualCar?.brain
-      : simulation.bestCar?.brain;
+      : simulation.lanePilot?.brain ?? simulation.bestCar?.brain;
     if (visualizedBrain) {
       networkCtx.lineDashOffset = -((time || 0) / 50);
       Visualizer.drawNetwork(networkCtx, visualizedBrain);
