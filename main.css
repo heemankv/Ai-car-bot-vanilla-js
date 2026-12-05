@@ -230,18 +230,6 @@ body[data-mode="run"] [data-train-only] {
   backdrop-filter: blur(8px);
 }
 
-.attribution {
-  padding: 6px 9px;
-  border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  background: var(--bg-elev);
-  color: var(--text);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-.attribution a { color: inherit; }
-
 /* ---------- Sidebar ---------- */
 #sidebar {
   height: 100vh;

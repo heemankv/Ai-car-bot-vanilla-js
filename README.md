@@ -171,6 +171,8 @@ Drop the folder into Netlify drop, Cloudflare Pages, S3, or even an `nginx` `roo
 
 ## 🙌 Credits
 
+Original simulator by [Abdulhaleem Osama (HalemoGPA)](https://github.com/HalemoGPA/Ai-car-bot-vanilla-js).
+
 Inspired by **Radu Mariescu-Istodor**'s legendary [*Self-Driving Car - No Libraries*](https://www.youtube.com/watch?v=Rs_rAxEsAvI) tutorial.
 This rebuild adds the genetic-algorithm training loop, live UI, polish, and deploy story on top.
 
