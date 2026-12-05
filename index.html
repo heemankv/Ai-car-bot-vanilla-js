@@ -12,14 +12,14 @@
   <link rel="stylesheet" href="main.css?v=7" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%233a86ff'/%3E%3Ctext x='50%25' y='58%25' font-size='44' text-anchor='middle' fill='white' font-family='system-ui'%3E%F0%9F%9A%97%3C/text%3E%3C/svg%3E" />
 </head>
-<body data-mode="train">
+<body data-mode="run">
   <main id="stage" aria-label="Simulation">
     <canvas id="carCanvas" aria-label="Driving simulation"></canvas>
     <canvas id="networkCanvas" aria-label="Neural network visualizer"></canvas>
 
     <div id="mode-switch" role="group" aria-label="Simulation mode">
-      <button id="mode-run" type="button" aria-pressed="false">Run model</button>
-      <button id="mode-train" type="button" aria-pressed="true">Train model</button>
+      <button id="mode-run" type="button" aria-pressed="true">Run model</button>
+      <button id="mode-train" type="button" aria-pressed="false">Train model</button>
     </div>
 
     <section id="hud" aria-label="Performance">
@@ -100,7 +100,7 @@
       <button id="btn-save" title="Save best brain (S)" data-train-only>💾 Save</button>
       <button id="btn-discard" title="Discard saved brain (D)" data-train-only>🗑 Discard</button>
       <button id="btn-pause" title="Pause / resume (P)" aria-label="Pause">⏸</button>
-      <button id="btn-reset" title="Reset simulation (R)">↻ Reset</button>
+      <button id="btn-reset" title="Start a new trial (R)">↻ New trial</button>
       <button id="btn-skip" title="Skip to next generation" data-train-only>⏭ Skip gen</button>
       <button id="btn-export" title="Export brain JSON">⬆ Export</button>
       <button id="btn-import" title="Import brain JSON">⬇ Import</button>
@@ -164,6 +164,6 @@
   <script src="chart.js?v=2"></script>
   <script src="simulation.js?v=7"></script>
   <script src="ui.js?v=8"></script>
-  <script src="main.js?v=5"></script>
+  <script src="main.js?v=6"></script>
 </body>
 </html>

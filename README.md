@@ -37,7 +37,7 @@
 
 **👉 [car-ai.halemogpa.com](https://car-ai.halemogpa.com)**
 
-Open it on a phone or desktop - the layout adapts. The simulation auto-runs with whichever brain has been saved, and you can toggle 🎮 Manual to drive yourself.
+The simulator opens in **Run model** and waits for a model upload. Switch to **Train model** to train a network or drive manually.
 
 A pre-trained champion brain is committed at [`champion-brain.json`](./champion-brain.json) - drop it onto the page (or click ⬇ Import) to load a driver that survived 325k pixels (about 6,500 car-lengths) without crashing.
 
